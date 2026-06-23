@@ -71,7 +71,13 @@ static uint32_t _atoi(const char* sp) {
     ArduinoSerialInterface serial_interface;
   #endif
 #elif defined(NRF52_PLATFORM)
-  #ifdef BLE_PIN_CODE
+  #if defined(ETH_ENABLE)
+    #include <helpers/nrf52/SerialEthernetInterface.h>
+    SerialEthernetInterface serial_interface;
+    #ifndef TCP_PORT
+      #define TCP_PORT 5000
+    #endif
+  #elif defined(BLE_PIN_CODE)
     #include <helpers/nrf52/SerialBLEInterface.h>
     SerialBLEInterface serial_interface;
   #else
@@ -156,7 +162,9 @@ void setup() {
     #endif
   );
 
-#ifdef BLE_PIN_CODE
+#if defined(ETH_ENABLE)
+  serial_interface.begin(TCP_PORT);
+#elif defined(BLE_PIN_CODE)
   serial_interface.begin(BLE_NAME_PREFIX, the_mesh.getNodePrefs()->node_name, the_mesh.getBLEPin());
 #else
   serial_interface.begin(Serial);
@@ -251,9 +259,11 @@ void loop() {
   rtc_clock.tick();
 
   if (!the_mesh.hasPendingWork()) {
-#if defined(NRF52_PLATFORM)
+#if defined(NRF52_PLATFORM) && !defined(ETH_ENABLE)
     board.sleep(0); // nrf ignores seconds param, sleeps whenever possible
 #endif
+    // ETH_ENABLE: don't sleep — the W5100S TCP server is polled (INT not wired), and the
+    // node is PoE/mains powered, so we keep the loop spinning for responsive Ethernet.
   }
 
 #if defined(ESP32) && defined(WIFI_SSID)

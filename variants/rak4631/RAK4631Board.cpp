@@ -50,4 +50,15 @@ void RAK4631Board::begin() {
 #endif
   digitalWrite(SX126X_POWER_EN, HIGH);
   delay(10);   // give sx1262 some time to power up
+
+#if defined(WISBLOCK_3V3_S_ON)
+  // Power the WisBlock 3V3_S rail (WB_IO2 / P0.34) so the RAK13800 (W5100S Ethernet)
+  // module is powered. Side effect: raises idle current above the RAK19018/Ag9905MT
+  // PoE minimum-load (MPS) floor, preventing PoE power-cycling on strict PSEs.
+  // Gated behind WISBLOCK_3V3_S_ON because the rail draws ~150 mA continuously, which
+  // is desirable on a PoE-powered node but wasteful on battery-powered builds.
+  pinMode(WB_IO2, OUTPUT);
+  digitalWrite(WB_IO2, HIGH);
+  delay(10);
+#endif
 }
