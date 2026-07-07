@@ -3,6 +3,10 @@
 
 #include "MyMesh.h"
 
+#if defined(ETH_ENABLE)
+  #include <helpers/nrf52/EthernetCLIServer.h>
+#endif
+
 #ifdef DISPLAY_CLASS
   #include "UITask.h"
   static UITask ui_task(display);
@@ -12,6 +16,16 @@ StdRNG fast_rng;
 SimpleMeshTables tables;
 
 MyMesh the_mesh(board, radio_driver, *new ArduinoMillis(), fast_rng, rtc_clock, tables);
+
+#if defined(ETH_ENABLE)
+static EthernetCLIServer eth_cli;
+// Bridge the TCP console to the repeater's native text CLI. sender 0 == trusted local admin
+// (same privilege as the USB serial console); the password gate is enforced in EthernetCLIServer.
+static void eth_cli_dispatch(const char* command, char* reply, size_t reply_size) {
+  reply[0] = 0;
+  the_mesh.handleCommand(0, (char*)command, reply);
+}
+#endif
 
 void halt() {
   while (1) ;
@@ -91,6 +105,16 @@ void setup() {
 
   the_mesh.begin(fs);
 
+#if defined(ETH_ENABLE)
+  // Bring up the W5100S CLI console. After the_mesh.begin() so node prefs (admin password) exist.
+  // Requires the admin password on connect unless -D ETH_CLI_NO_LOGIN is set.
+  #if defined(ETH_CLI_NO_LOGIN)
+    eth_cli.begin(TCP_PORT, eth_cli_dispatch, NULL);
+  #else
+    eth_cli.begin(TCP_PORT, eth_cli_dispatch, the_mesh.getNodePrefs()->password);
+  #endif
+#endif
+
 #ifdef DISPLAY_CLASS
   ui_task.begin(the_mesh.getNodePrefs(), FIRMWARE_BUILD_DATE, FIRMWARE_VERSION);
 #endif
@@ -145,6 +169,9 @@ void loop() {
   }
 #endif
 
+#if defined(ETH_ENABLE)
+  eth_cli.loop();
+#endif
   the_mesh.loop();
   sensors.loop();
 #ifdef DISPLAY_CLASS

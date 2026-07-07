@@ -54,3 +54,26 @@ voltage-ratio physics, not init timing.
 origin = `maxdubrinsky/MeshCore` (fork), upstream = `meshcore-dev/MeshCore`. The Ethernet
 transport + `WB_IO2` assert are upstreamable and help any PoE RAK13800 user. The bleeder is a
 deployment note, not code.
+
+## Variant: full repeater with Ethernet CLI (`RAK_4631_repeater_eth`)
+
+For a node that should be a *true* mesh **repeater** (advertises `ADV_TYPE_REPEATER`, hop caps,
+loop detection, admin CLI) while still being **managed over IP**, use the `RAK_4631_repeater_eth`
+env. It builds `examples/simple_repeater` plus `src/helpers/nrf52/EthernetCLIServer.{h,cpp}`, which
+exposes the repeater's native **text CLI over a TCP socket** (the same `set`/`get`/`advert`/...
+commands as the USB console), reusing the verified W5100S bring-up (dedicated SPI, static IP,
+SHAR/SIPR self-heal).
+
+- **Manage it:** `nc 10.0.0.50 5000` (or telnet). It prompts for the admin password (default
+  `password` from `-D ADMIN_PASSWORD`; change it with the `password <new>` CLI command), then run
+  any repeater CLI command. Disable the login with `-D ETH_CLI_NO_LOGIN` on a trusted LAN.
+- **Why a CLI console, not the app:** the MeshCore phone/desktop app speaks the *companion binary*
+  protocol; repeaters speak text CLI. This exposes that CLI over IP -- full repeater management,
+  just not the app GUI.
+- **Trade-off vs `companion_radio_eth`:** the repeater build has no companion protocol, so the app
+  can't attach to it as a radio. Pick per node role: `companion_radio_eth` = personal radio managed
+  by the app over IP; `repeater_eth` = backbone repeater managed by CLI over IP.
+- **Caveat:** commands that print directly to `Serial` (some diagnostics) are not mirrored over TCP;
+  the standard `set`/`get`/`advert`/`reboot`/`password`/`ver` reply-buffer commands are.
+- **Security:** plaintext LAN console (no TLS), same trust model as the USB serial console -- keep
+  the node on a trusted network.
