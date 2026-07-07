@@ -52,11 +52,15 @@ void RAK4631Board::begin() {
   delay(10);   // give sx1262 some time to power up
 
 #if defined(WISBLOCK_3V3_S_ON)
-  // Power the WisBlock 3V3_S rail (WB_IO2 / P0.34) so the RAK13800 (W5100S Ethernet)
-  // module is powered. Side effect: raises idle current above the RAK19018/Ag9905MT
-  // PoE minimum-load (MPS) floor, preventing PoE power-cycling on strict PSEs.
-  // Gated behind WISBLOCK_3V3_S_ON because the rail draws ~150 mA continuously, which
-  // is desirable on a PoE-powered node but wasteful on battery-powered builds.
+  // Power the WisBlock 3V3_S rail (WB_IO2 / P0.34) that feeds the RAK13800 (W5100S Ethernet)
+  // module -- required for the Ethernet companion transport. Gated behind WISBLOCK_3V3_S_ON so
+  // battery / non-Ethernet builds skip the continuous rail draw.
+  //
+  // NOTE: this does NOT fix PoE. A strict 802.3at PSE's Maintain-Power-Signature (minimum-load)
+  // floor cannot be cleared in firmware: the node is a ~0.4 W constant-power load behind the
+  // RAK19018/Ag9905MT step-down, so no amount of MCU/PHY draw lifts the ~52 V line current past
+  // the MPS knee (voltage-ratio physics). PoE stability is a HARDWARE fix -- a bleeder resistor
+  // (~28 Ohm, >=2 W) across the Ag9905MT 5 V output, validated on a UniFi USW-24-PoE. See HANDOFF.md.
   pinMode(WB_IO2, OUTPUT);
   digitalWrite(WB_IO2, HIGH);
   delay(10);
