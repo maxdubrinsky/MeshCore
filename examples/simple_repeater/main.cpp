@@ -5,6 +5,10 @@
 
 #if defined(ETH_ENABLE)
   #include <helpers/nrf52/EthernetCLIServer.h>
+  #include <helpers/nrf52/EthernetBeacon.h>
+  #ifndef ETH_BEACON_PORT
+    #define ETH_BEACON_PORT 5001   // UDP discovery broadcast port (listener reads node IP from source)
+  #endif
 #endif
 
 #ifdef DISPLAY_CLASS
@@ -19,6 +23,7 @@ MyMesh the_mesh(board, radio_driver, *new ArduinoMillis(), fast_rng, rtc_clock, 
 
 #if defined(ETH_ENABLE)
 static EthernetCLIServer eth_cli;
+static EthernetBeacon eth_beacon;
 // Bridge the TCP console to the repeater's native text CLI. sender 0 == trusted local admin
 // (same privilege as the USB serial console); the password gate is enforced in EthernetCLIServer.
 static void eth_cli_dispatch(const char* command, char* reply, size_t reply_size) {
@@ -113,6 +118,7 @@ void setup() {
   #else
     eth_cli.begin(TCP_PORT, eth_cli_dispatch, the_mesh.getNodePrefs()->password);
   #endif
+  eth_beacon.begin(ETH_BEACON_PORT);   // start UDP discovery broadcasts (Ethernet is up now)
 #endif
 
 #ifdef DISPLAY_CLASS
@@ -145,7 +151,7 @@ void loop() {
   if (len > 0 && command[len - 1] == '\r') {  // received complete line
     Serial.print('\n');
     command[len - 1] = 0;  // replace newline with C string null terminator
-    char reply[160];
+    char reply[512];  // sized for local-console JSON commands (neighbors.json/acl.json/stats-*)
     the_mesh.handleCommand(0, command, reply);  // NOTE: there is no sender_timestamp via serial!
     if (reply[0]) {
       Serial.print("  -> "); Serial.println(reply);
@@ -171,6 +177,15 @@ void loop() {
 
 #if defined(ETH_ENABLE)
   eth_cli.loop();
+  if (eth_beacon.due()) {
+    char pk[13];
+    mesh::Utils::toHex(pk, the_mesh.self_id.pub_key, 6);
+    char beacon[144];
+    snprintf(beacon, sizeof(beacon),
+      "{\"t\":\"beacon\",\"v\":1,\"role\":\"repeater\",\"name\":\"%s\",\"pk\":\"%s\",\"port\":%d}",
+      the_mesh.getNodePrefs()->node_name, pk, (int)TCP_PORT);
+    eth_beacon.send(beacon);
+  }
 #endif
   the_mesh.loop();
   sensors.loop();

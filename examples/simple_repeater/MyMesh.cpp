@@ -1257,6 +1257,72 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
       sendNodeDiscoverReq();
       strcpy(reply, "OK - Discover sent");
     }
+  } else if (sender_timestamp == 0 && memcmp(command, "neighbors.json", 14) == 0
+             && (command[14] == 0 || command[14] == ' ')) {
+    // Paginated JSONL neighbour table for the E integration (local console only).
+    // `neighbors.json [start]` emits records from index `start`, newest first,
+    // then an end sentinel with the total and (if truncated) the next start index.
+    char* dp = reply;
+#if MAX_NEIGHBOURS
+    int start = (command[14] == ' ') ? atoi(command + 15) : 0;
+    if (start < 0) start = 0;
+    NeighbourInfo* sorted[MAX_NEIGHBOURS];
+    int count = 0;
+    for (int i = 0; i < MAX_NEIGHBOURS; i++) {
+      if (neighbours[i].heard_timestamp > 0) sorted[count++] = &neighbours[i];
+    }
+    std::sort(sorted, sorted + count, [](const NeighbourInfo* a, const NeighbourInfo* b) {
+      return a->heard_timestamp > b->heard_timestamp;  // newest first
+    });
+    uint32_t now = getRTCClock()->getCurrentTime();
+    const char* cap = reply + 460;   // local-console reply buffers are >= 512
+    int i = start;
+    for (; i < count; i++) {
+      char hex[10];
+      mesh::Utils::toHex(hex, sorted[i]->id.pub_key, 4);
+      char line[72];
+      int n = snprintf(line, sizeof(line),
+        "{\"t\":\"nbr\",\"id\":\"%s\",\"age\":%u,\"snr\":%.2f}\n",
+        hex, (unsigned)(now - sorted[i]->heard_timestamp), sorted[i]->snr / 4.0f);
+      if (dp + n >= cap) break;   // page full; resume here next call
+      memcpy(dp, line, n);
+      dp += n;
+    }
+    if (i < count) {
+      dp += snprintf(dp, 48, "{\"t\":\"end\",\"n\":%d,\"next\":%d}\n", count, i);
+    } else {
+      dp += snprintf(dp, 48, "{\"t\":\"end\",\"n\":%d}\n", count);
+    }
+#else
+    strcpy(dp, "{\"t\":\"end\",\"n\":0}\n");
+#endif
+  } else if (sender_timestamp == 0 && memcmp(command, "acl.json", 8) == 0
+             && (command[8] == 0 || command[8] == ' ')) {
+    // Paginated JSONL ACL table (local console only). Fills the reply buffer,
+    // unlike `get acl` which prints to Serial and is invisible over TCP.
+    int start = (command[8] == ' ') ? atoi(command + 9) : 0;
+    if (start < 0) start = 0;
+    char* dp = reply;
+    const char* cap = reply + 440;
+    int total = acl.getNumClients();
+    int i = start;
+    for (; i < total; i++) {
+      ClientInfo* c = acl.getClientByIdx(i);
+      if (c->permissions == 0) continue;   // skip deleted/guest entries
+      char pk[PUB_KEY_SIZE * 2 + 1];
+      mesh::Utils::toHex(pk, c->id.pub_key, PUB_KEY_SIZE);
+      char line[112];
+      int n = snprintf(line, sizeof(line),
+        "{\"t\":\"acl\",\"pk\":\"%s\",\"perm\":%u}\n", pk, (unsigned)c->permissions);
+      if (dp + n >= cap) break;   // page full; resume here next call
+      memcpy(dp, line, n);
+      dp += n;
+    }
+    if (i < total) {
+      dp += snprintf(dp, 48, "{\"t\":\"end\",\"of\":\"acl\",\"next\":%d}\n", i);
+    } else {
+      dp += snprintf(dp, 40, "{\"t\":\"end\",\"of\":\"acl\"}\n");
+    }
   } else{
     _cli.handleCommand(sender_timestamp, command, reply);  // common CLI commands
   }

@@ -126,7 +126,7 @@ void EthernetCLIServer::onLine() {
   }
   if (_line[0] == 0) return;      // ignore blank lines
   if (_handler == NULL) return;
-  char reply[ETH_CLI_LINE_MAX];
+  char reply[ETH_CLI_REPLY_MAX];
   reply[0] = 0;
   _handler(_line, reply, sizeof(reply));
   if (reply[0]) {

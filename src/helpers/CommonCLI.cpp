@@ -473,6 +473,14 @@ void CommonCLI::handleCommand(uint32_t sender_timestamp, char* command, char* re
       _callbacks->formatRadioStatsReply(reply);
     } else if (sender_timestamp == 0 && memcmp(command, "stats-core", 10) == 0 && (command[10] == 0 || command[10] == ' ')) {
       _callbacks->formatStatsReply(reply);
+    } else if (sender_timestamp == 0 && memcmp(command, "stats-env", 9) == 0 && (command[9] == 0 || command[9] == ' ')) {
+      EnvSnapshot env;
+      if (_sensors->getEnvSnapshot(env)) {
+        snprintf(reply, 160, "{\"tc\":%.2f,\"rh\":%.2f,\"hpa\":%.1f,\"iaq\":%u,\"acc\":%u}",
+                 env.temperature, env.humidity, env.pressure, env.iaq, env.accuracy);
+      } else {
+        strcpy(reply, "{\"env\":null}");
+      }
     } else {
       strcpy(reply, "Unknown command");
     }

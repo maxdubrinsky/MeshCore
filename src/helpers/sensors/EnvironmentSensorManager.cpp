@@ -681,6 +681,24 @@ bool EnvironmentSensorManager::querySensors(uint8_t requester_permissions, Cayen
   return true;
 }
 
+// Latest cached environment reading for direct CLI readout. Currently sourced
+// from the BME680+BSEC pipeline (values are refreshed in loop()), so this reads
+// the cache with no blocking I2C. Returns false on builds/boards without it.
+bool EnvironmentSensorManager::getEnvSnapshot(EnvSnapshot& out) {
+#if ENV_INCLUDE_BME680_BSEC
+  if (!bsec_data_ready) return false;
+  out.temperature = bsec_temperature;
+  out.humidity    = bsec_humidity;
+  out.pressure    = bsec_pressure_hpa;
+  out.iaq         = (uint16_t)bsec_iaq_val;
+  out.accuracy    = bsec_accuracy;
+  return true;
+#else
+  (void)out;
+  return false;
+#endif
+}
+
 
 int EnvironmentSensorManager::getNumSettings() const {
   int settings = 0;

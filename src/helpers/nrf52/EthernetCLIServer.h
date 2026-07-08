@@ -19,7 +19,15 @@
 // Power: WisBlock 3V3_S rail (WB_IO2 / P0.34). Reset: WB_IO3 (P0.21). CS: WB_SPI_CS (P0.26).
 
 #ifndef ETH_CLI_LINE_MAX
-  #define ETH_CLI_LINE_MAX  160   // matches the repeater's `command`/`reply` buffer size
+  #define ETH_CLI_LINE_MAX  160   // inbound command line buffer (matches the mesh `command` size)
+#endif
+
+#ifndef ETH_CLI_REPLY_MAX
+  // Reply buffer for the local TCP console. Larger than the 160B mesh-packet cap so the
+  // local-console-only JSON commands (stats-*, neighbors.json, acl.json) can return a page
+  // of data. These commands are gated to sender_timestamp==0, so the smaller mesh-admin
+  // reply buffer is never used for them.
+  #define ETH_CLI_REPLY_MAX  512
 #endif
 
 // Runs one CLI command line and writes a NUL-terminated reply into `reply` (up to reply_size).
